@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>NeonCat.Protocol</PackageId>
+    <Description>Public MIT read-only sensor Named Pipe protocol codec for NeonCat.OpenSensors.v1.</Description>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NeonCat.Contracts\NeonCat.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NeonCat.Cli.Validation/NeonCat.Cli.Validation.csproj" />
+    <Project Path="src/NeonCat.Contracts/NeonCat.Contracts.csproj" />
+    <Project Path="src/NeonCat.Protocol/NeonCat.Protocol.csproj" />
+    <Project Path="src/NeonCat.ThemeSchema/NeonCat.ThemeSchema.csproj" />
+  </Folder>
+</Solution>

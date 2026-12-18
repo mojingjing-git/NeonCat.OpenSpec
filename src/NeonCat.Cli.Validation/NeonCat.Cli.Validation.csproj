@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
+    <AssemblyName>NeonCat.Cli.Validation</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NeonCat.Contracts\NeonCat.Contracts.csproj" />
+    <ProjectReference Include="..\NeonCat.ThemeSchema\NeonCat.ThemeSchema.csproj" />
+    <ProjectReference Include="..\NeonCat.Protocol\NeonCat.Protocol.csproj" />
+  </ItemGroup>
+</Project>
