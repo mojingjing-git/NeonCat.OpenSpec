@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace NeonCat.ThemeSchema;
 
 /// <summary>
-/// 60 项显式公开主题参数注册表（零旧版兼容字段、零反射 object 默认值、100% NativeAOT 兼容）。
+/// 显式公开主题参数注册表（95 项强类型参数、零反射、100% NativeAOT 兼容）。
 /// </summary>
 public static partial class ThemeSchemaRegistry
 {
@@ -265,11 +265,11 @@ public static partial class ThemeSchemaRegistry
         static ThemeParameterSpec S(string k, string g, string def) =>
             new(k, g, ThemeParameterKind.String, null, null, null, null, null, def, null, null);
 
-        // 严格 60 项显式公开参数（按表面/光学/泛光/动画/布局/前景/进度条/趋势/配色/字体分域）
+        // 95 项显式公开参数（按表面/光学/泛光与材质/布局/进度条/趋势/交互/15 色板/4 级字号分域）
         return
         [
-            // 1. Surface & Frame (10)
-            F("surface.opacity", "surface", 0.15, 1.0, 0.01, 0.92),
+            // 1. Surface & Frame (12)
+            F("surface.opacity", "surface", 0.04, 1.0, 0.01, 0.92),
             F("surface.cornerRadius", "surface", 0, 32, 1, 16),
             F("surface.cardRadius", "surface", 0, 24, 1, 10),
             F("surface.blurRadius", "surface", 0, 48, 0.5, 14),
@@ -279,8 +279,10 @@ public static partial class ThemeSchemaRegistry
             F("surface.shadowOpacity", "surface", 0, 1, 0.02, 0.45),
             F("surface.grainOpacity", "surface", 0, 0.3, 0.01, 0.03),
             F("surface.grainJitterPx", "surface", 0, 4, 0.25, 0.5),
+            I("surface.marginDip", "surface", 0, 48, 1, 0),
+            E("surface.visualPreset", "surface", "default", "default", "nebulaAurora", "nixieBrass", "crtPhosphor", "floatingToolbar", "vaporGrid"),
 
-            // 2. Optical & Glass (8)
+            // 2. Optical & Glass (18)
             F("glass.refractionStrength", "glass", 0, 28, 0.5, 10),
             F("glass.dispersionStrength", "glass", 0, 8, 0.25, 2.0),
             F("glass.bevelWidth", "glass", 0, 24, 0.5, 8.0),
@@ -289,36 +291,60 @@ public static partial class ThemeSchemaRegistry
             F("glass.tintOpacity", "glass", 0, 0.9, 0.02, 0.22),
             B("glass.adaptiveContrast", "glass", true),
             B("glass.pointerSpecular", "glass", true),
+            E("glass.layout", "glass", "panel", "panel", "floating"),
+            F("glass.textVibrancy", "glass", 0, 1.0, 0.05, 0.25),
+            F("glass.squircleExponent", "glass", 2.0, 6.0, 0.1, 4.6),
+            F("glass.ior", "glass", 1.0, 2.2, 0.02, 1.48),
+            F("glass.clearCenterRatio", "glass", 0.0, 0.95, 0.02, 0.62),
+            F("glass.fogStrength", "glass", 0.0, 1.0, 0.02, 0.18),
+            F("glass.causticStrength", "glass", 0.0, 2.0, 0.05, 0.42),
+            F("glass.counterHighlight", "glass", 0.0, 2.0, 0.05, 0.30),
+            F("glass.adaptiveContrastStrength", "glass", 0.0, 1.0, 0.05, 1.0),
+            F("glass.pointerLightStrength", "glass", 0.0, 1.5, 0.05, 0.75),
 
-            // 3. Bloom, Glow & Motion (8)
+            // 3. Bloom, Glow, Material & Motion (19)
             F("effects.bloomIntensity", "effects", 0, 2.0, 0.05, 0.25),
             F("effects.bloomThreshold", "effects", 0.1, 2.0, 0.05, 0.85),
+            F("effects.bloomRadiusPx", "effects", 2, 32, 1, 12),
             F("effects.scanlineIntensity", "effects", 0, 1.0, 0.02, 0.0),
             F("effects.vignetteStrength", "effects", 0, 1.0, 0.02, 0.12),
             F("effects.ambientPulseSpeed", "effects", 0, 3.0, 0.05, 0.4),
             F("effects.ambientPulseDepth", "effects", 0, 1.0, 0.02, 0.15),
             I("effects.targetFps", "effects", 10, 120, 5, 30),
             B("effects.reduceMotion", "effects", false),
+            F("effects.cathodeMesh", "effects", 0, 1.0, 0.05, 0.65),
+            F("effects.phosphorMask", "effects", 0, 1.0, 0.05, 0.62),
+            F("effects.crtCurvature", "effects", 0, 0.15, 0.005, 0.032),
+            F("effects.metalBrush", "effects", 0, 1.0, 0.05, 0.35),
+            F("effects.circuitIntensity", "effects", 0, 1.0, 0.05, 0.45),
+            F("effects.gridIntensity", "effects", 0, 1.0, 0.05, 0.55),
+            F("effects.tubeSpecular", "effects", 0, 1.0, 0.05, 0.45),
+            F("effects.materialGlow", "effects", 0, 2.0, 0.05, 0.65),
+            F("effects.flickerStrength", "effects", 0, 0.5, 0.02, 0.06),
+            I("effects.scannerPeriodMs", "effects", 800, 8000, 100, 3200),
 
             // 4. Layout & Geometry (8)
-            I("layout.panelWidthDip", "layout", 180, 720, 4, 260),
+            I("layout.panelWidthDip", "layout", 120, 1200, 4, 260),
             I("layout.outerPaddingDip", "layout", 4, 32, 1, 12),
             I("layout.cardGapDip", "layout", 2, 24, 1, 8),
             I("layout.rowHeightDip", "layout", 18, 48, 1, 26),
             I("layout.bentoThresholdDip", "layout", 300, 640, 10, 340),
             E("layout.headerPlacement", "layout", "inside", "inside", "outside", "hidden"),
             E("layout.labelVisibility", "layout", "auto", "auto", "full", "short", "hidden"),
-            E("layout.gaugeMode", "layout", "bar", "bar", "ring300", "compact"),
+            E("layout.gaugeMode", "layout", "bar", "bar", "ring300", "compact", "sparkline"),
 
-            // 5. Bars, Rings & Sparklines (8)
-            E("bar.shape", "bar", "pill", "pill", "rounded", "sharp", "segmented"),
-            I("bar.segments", "bar", 4, 32, 1, 12),
+            // 5. Bars, Rings & Sparklines (11)
+            E("bar.shape", "bar", "pill", "pill", "rounded", "sharp", "segmented", "chamfer"),
+            E("bar.style", "bar", "gradient", "gradient", "solid", "texture"),
+            I("bar.segments", "bar", 0, 48, 1, 12),
             F("bar.segmentGapDip", "bar", 0.5, 6, 0.5, 2.0),
             F("bar.heightScale", "bar", 0.4, 2.0, 0.05, 1.0),
             F("bar.highlightOpacity", "bar", 0, 1.0, 0.05, 0.35),
             F("bar.glowIntensity", "bar", 0, 1.5, 0.05, 0.4),
             B("sparkline.enabled", "sparkline", true),
             E("sparkline.style", "sparkline", "area", "area", "line", "bars"),
+            I("sparkline.heightDip", "sparkline", 8, 28, 1, 16),
+            F("sparkline.glowIntensity", "sparkline", 0, 1.5, 0.05, 0.35),
 
             // 6. Interactive & Trends (4)
             B("interactive.hoverBadge", "interactive", true),
@@ -326,7 +352,7 @@ public static partial class ThemeSchemaRegistry
             F("interactive.hoverElevation", "interactive", 0, 1.0, 0.05, 0.3),
             I("interactive.trendStrokeWidth", "interactive", 1, 4, 1, 2),
 
-            // 7. Palette Colors (10)
+            // 7. Palette Colors (15)
             C("color.panelBg", "color", "#141824E6"),
             C("color.cardBg", "color", "#1E2538C8"),
             C("color.border", "color", "#7CE8FF66"),
@@ -337,12 +363,21 @@ public static partial class ThemeSchemaRegistry
             C("color.accentSecondary", "color", "#FF4FD8FF"),
             C("color.statusWarn", "color", "#FFB84DFF"),
             C("color.statusCrit", "color", "#FF4D6DFF"),
+            C("color.barBackground", "color", "#FFFFFF1A"),
+            C("color.barLow", "color", "#38E8FFFF"),
+            C("color.barMid", "color", "#FFB84DFF"),
+            C("color.barHigh", "color", "#FF4D6DFF"),
+            C("color.valueSafe", "color", "#4EE59BFF"),
 
-            // 8. Typography (4)
+            // 8. Typography (8)
             S("font.family", "font", "Segoe UI Variable"),
             S("font.monoFamily", "font", "Cascadia Mono"),
             F("font.scale", "font", 0.75, 1.5, 0.05, 1.0),
-            E("font.valueWeight", "font", "semibold", "normal", "medium", "semibold", "bold")
+            E("font.valueWeight", "font", "semibold", "normal", "medium", "semibold", "bold"),
+            F("font.titleSizeDip", "font", 0, 28, 0.5, 0),
+            F("font.groupSizeDip", "font", 0, 24, 0.5, 0),
+            F("font.labelSizeDip", "font", 0, 24, 0.5, 0),
+            F("font.valueSizeDip", "font", 0, 32, 0.5, 0)
         ];
     }
 }

@@ -57,7 +57,8 @@ public sealed record ThemeDocument(
     BackdropMode BackdropMode,
     Dictionary<string, double> Numbers,
     Dictionary<string, bool> Flags,
-    Dictionary<string, string> Strings);
+    Dictionary<string, string> Strings,
+    Dictionary<string, string>? Extensions = null);
 
 public sealed record ThemeValidationIssue(
     string Code,
@@ -88,6 +89,7 @@ public sealed record ThemeSchemaExport(
 [JsonSerializable(typeof(ThemeValidationIssue))]
 [JsonSerializable(typeof(ThemeValidationResult))]
 [JsonSerializable(typeof(ThemeSchemaExport))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 public sealed partial class ThemeSchemaJsonContext : JsonSerializerContext
 {
 }
