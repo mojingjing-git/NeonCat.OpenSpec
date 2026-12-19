@@ -24,7 +24,8 @@ public enum GaugeVisualMode
 {
     Bar = 0,
     Ring300 = 1,
-    Compact = 2
+    Compact = 2,
+    SparklineCard = 3
 }
 
 public enum TaskbarVisualStyle
@@ -77,7 +78,13 @@ public sealed record SemanticMetricRow(
     SampleQuality Quality,
     IReadOnlyList<float>? SparklineSamples,
     IReadOnlyList<float>? Trend90sSamples,
-    bool IsExpandedTrend);
+    bool IsExpandedTrend,
+    string? PreferredVisualStyle = null,
+    string? BadgeText = null,
+    string? ColorStateOverride = null,
+    string? Row60sStats = null,
+    string? DeviceScopedKey = null,
+    string? QualityTag = null);
 
 public sealed record SemanticMetricGroup(
     string GroupId,
@@ -106,7 +113,9 @@ public sealed record TaskbarMetricSlot(
     string FormattedValue,
     double? NormalizedRatio,
     AlertSeverity Severity,
-    IReadOnlyList<float>? MiniSparkline);
+    IReadOnlyList<float>? MiniSparkline,
+    string? Unit = null,
+    string? DeviceId = null);
 
 public sealed record TaskbarSceneDocument(
     long SceneVersion,
@@ -159,6 +168,25 @@ public sealed record ControlConfigPatchResult(
     string? ErrorCode,
     string? ConflictSummary);
 
+public sealed record WebMonitorMetricItem(
+    string MetricId,
+    string DeviceId,
+    string DisplayLabel,
+    string FormattedValue,
+    string Unit,
+    double? NormalizedRatio,
+    int StatusLevel,
+    string? QualityTag = null,
+    bool IsPlugin = false,
+    string? BadgeText = null);
+
+public sealed record WebMonitorGroupSnapshot(
+    string GroupId,
+    string Title,
+    int Order,
+    bool IsPluginGroup,
+    IReadOnlyList<WebMonitorMetricItem> Items);
+
 /// <summary>
 /// WebHost ↔ Desktop 独立受限监控 IPC 契约（WebHost 严禁直连配置存储或 SensorHost）。
 /// </summary>
@@ -173,7 +201,16 @@ public sealed record WebMonitorPublicSnapshot(
     IReadOnlyList<string> ActiveScenarioNames,
     string CurrentScenarioName,
     IReadOnlyList<string> AvailableThemeIds,
-    string CurrentThemeId);
+    string CurrentThemeId,
+    string? CardBgHex = null,
+    string? BorderHex = null,
+    string? StatusSafeHex = null,
+    string? StatusWarnHex = null,
+    string? StatusCritHex = null,
+    string? HostIp = null,
+    long? UptimeSeconds = null,
+    string? Language = null,
+    IReadOnlyList<WebMonitorGroupSnapshot>? Groups = null);
 
 public sealed record WebRemoteActionRequest(
     string RequestId,
@@ -195,6 +232,8 @@ public sealed record WebRemoteActionResult(
 [JsonSerializable(typeof(ControlConfigSnapshot))]
 [JsonSerializable(typeof(ControlConfigPatchRequest))]
 [JsonSerializable(typeof(ControlConfigPatchResult))]
+[JsonSerializable(typeof(WebMonitorMetricItem))]
+[JsonSerializable(typeof(WebMonitorGroupSnapshot))]
 [JsonSerializable(typeof(WebMonitorPublicSnapshot))]
 [JsonSerializable(typeof(WebRemoteActionRequest))]
 [JsonSerializable(typeof(WebRemoteActionResult))]

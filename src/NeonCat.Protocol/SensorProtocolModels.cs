@@ -13,10 +13,16 @@ public static class SensorProtocolConstants
     public const string OfficialPipeName = "NeonCat.OpenSensors.v1";
     public const string DevPipeName = "NeonCat.OpenSensors.Dev.v1";
     public const int ProtocolMajor = 1;
-    public const int ProtocolMinor = 0;
+    public const int ProtocolMinor = 1;
 
     /// <summary>单帧最大载荷（64 KiB），防内存放大攻击。</summary>
     public const int MaxFrameBytes = 64 * 1024;
+
+    /// <summary>目录分页响应载荷安全预算（48 KiB），留足 64 KiB 帧封顶余量。</summary>
+    public const int MaxCatalogPageBytes = 48 * 1024;
+
+    /// <summary>单页最多返回的扁平传感器条目数。</summary>
+    public const int MaxCatalogPageEntries = 64;
 
     /// <summary>JSON 最大嵌套深度硬限。</summary>
     public const int MaxJsonDepth = 8;
@@ -26,7 +32,7 @@ public static class SensorProtocolConstants
 }
 
 /// <summary>
-/// 严格限定的 5 项只读协议操作，禁止任何任意地址、驱动、路径或进程启动操作。
+/// 严格限定的白名单协议操作，禁止任何任意地址、驱动、路径或进程启动操作。
 /// </summary>
 public enum SensorPipeOperation
 {
@@ -34,8 +40,51 @@ public enum SensorPipeOperation
     GetCapabilities = 1,
     Subscribe = 2,
     GetDiagnostics = 3,
-    Unsubscribe = 4
+    Unsubscribe = 4,
+    GetCatalogPage = 5,
+    RequestRescan = 6,
+    ConfigureNetworkExclusion = 7
 }
+
+public sealed record SensorProbePolicyDto(
+    bool AllowWakeDiscreteGpu = false,
+    string? ControllerProbeMode = null,
+    IReadOnlyList<string>? ControllerExclusions = null,
+    IReadOnlyDictionary<string, string>? PreferredSensors = null,
+    IReadOnlyList<string>? ActiveSubsystems = null);
+
+public sealed record SensorCatalogEntry(
+    string HardwareId,
+    string? ParentHardwareId,
+    string HardwareName,
+    string HardwareType,
+    string SensorId,
+    string SensorName,
+    string SensorType,
+    double? Value,
+    double? MaxValue,
+    string Unit);
+
+public sealed record SensorCatalogPage(
+    long CatalogVersion,
+    int Offset,
+    int TotalEntries,
+    bool HasMore,
+    IReadOnlyList<SensorCatalogEntry> Entries);
+
+public sealed record NetworkExclusionConfigDto(
+    bool Enabled,
+    IReadOnlyList<string>? Rules = null,
+    int? TargetInterfaceIndex = null);
+
+public sealed record NetworkExclusionStatusDto(
+    string State,
+    string? Detail,
+    long ExcludedRxBytesDelta,
+    long ExcludedTxBytesDelta,
+    long EventsProcessed,
+    long EventsLost,
+    int ActiveRuleCount);
 
 public sealed record SensorPipeRequest(
     int ProtocolMajor,
@@ -43,7 +92,11 @@ public sealed record SensorPipeRequest(
     string RequestId,
     SensorPipeOperation Operation,
     IReadOnlyList<string>? MetricIds = null,
-    int? RequestedIntervalMs = null);
+    int? RequestedIntervalMs = null,
+    SensorProbePolicyDto? ProbePolicy = null,
+    int? CatalogPageOffset = null,
+    int? CatalogPageLimit = null,
+    NetworkExclusionConfigDto? NetworkExclusionConfig = null);
 
 public sealed record SensorCapabilityDescriptor(
     SensorCapabilityKind Kind,
@@ -59,7 +112,14 @@ public sealed record SensorHostDiagnosticSummary(
     bool EtwFpsAuthorized,
     int ActiveSubscribers,
     bool IdleSleeping,
-    long UptimeSeconds);
+    long UptimeSeconds,
+    long ProgressSeq = 0,
+    long SamplingDurationMs = 0,
+    long MaxSampleAgeMs = 0,
+    string? PawnIoVersion = null,
+    bool PawnIoVersionSupported = true,
+    string? FpsBackend = null,
+    long CatalogVersion = 0);
 
 public sealed record SensorPipeResponse(
     int ProtocolMajor,
@@ -69,7 +129,10 @@ public sealed record SensorPipeResponse(
     string? ErrorCode,
     IReadOnlyList<SensorCapabilityDescriptor>? Capabilities = null,
     TelemetryBatch? Batch = null,
-    SensorHostDiagnosticSummary? Diagnostics = null);
+    SensorHostDiagnosticSummary? Diagnostics = null,
+    SensorCatalogPage? CatalogPage = null,
+    bool? RescanAccepted = null,
+    NetworkExclusionStatusDto? NetworkExclusionStatus = null);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -80,6 +143,12 @@ public sealed record SensorPipeResponse(
 [JsonSerializable(typeof(SensorPipeResponse))]
 [JsonSerializable(typeof(SensorCapabilityDescriptor))]
 [JsonSerializable(typeof(SensorHostDiagnosticSummary))]
+[JsonSerializable(typeof(SensorProbePolicyDto))]
+[JsonSerializable(typeof(SensorCatalogEntry))]
+[JsonSerializable(typeof(SensorCatalogPage))]
+[JsonSerializable(typeof(NetworkExclusionConfigDto))]
+[JsonSerializable(typeof(NetworkExclusionStatusDto))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 public sealed partial class SensorProtocolJsonContext : JsonSerializerContext
 {
 }

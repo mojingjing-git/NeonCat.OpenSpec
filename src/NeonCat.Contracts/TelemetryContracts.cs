@@ -25,7 +25,8 @@ public enum SensorCapabilityKind
 {
     BaselineUserMode = 0,
     AdvancedHardwareSensors = 1,
-    GameFpsEtw = 2
+    GameFpsEtw = 2,
+    NetworkTrafficEtw = 3
 }
 
 public sealed record MetricSample(
