@@ -60,7 +60,7 @@ public sealed class CliValidationTests : IDisposable
         Assert.NotNull(export);
         Assert.Equal(ThemeSchemaRegistry.Parameters.Count, export!.ParameterCount);
         Assert.Equal(export.ParameterCount, export.Parameters.Count);
-        Assert.Equal(95, export.ParameterCount);
+        Assert.Equal(97, export.ParameterCount);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class CliValidationTests : IDisposable
         foreach (ThemeSchemaExport filtered in new[] { glass, crt, cyber, vapor, nixie, minimal })
         {
             Assert.Equal(filtered.Parameters.Count, filtered.ParameterCount);
-            Assert.True(filtered.ParameterCount > 60 && filtered.ParameterCount < 95);
+            Assert.True(filtered.ParameterCount > 60 && filtered.ParameterCount < 97);
             // Common parameters present in every family
             Assert.Contains(filtered.Parameters, p => p.Key == "surface.opacity");
             Assert.Contains(filtered.Parameters, p => p.Key == "color.panelBg");
@@ -88,6 +88,9 @@ public sealed class CliValidationTests : IDisposable
         // LiquidGlass includes refraction/ior/caustic but excludes CRT/Nixie/CyberHud/VaporSynth-only params
         Assert.Contains(glass.Parameters, p => p.Key == "glass.refractionStrength");
         Assert.Contains(glass.Parameters, p => p.Key == "glass.ior");
+        Assert.DoesNotContain(glass.Parameters, p => p.Key == "surface.primaryCut");
+        Assert.Contains(cyber.Parameters, p => p.Key == "surface.primaryCut");
+        Assert.Contains(cyber.Parameters, p => p.Key == "surface.secondaryCut");
         Assert.DoesNotContain(glass.Parameters, p => p.Key == "effects.crtCurvature");
         Assert.DoesNotContain(glass.Parameters, p => p.Key == "effects.cathodeMesh");
         Assert.DoesNotContain(glass.Parameters, p => p.Key == "effects.gridIntensity");

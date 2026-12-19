@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace NeonCat.ThemeSchema;
 
 /// <summary>
-/// 显式公开主题参数注册表（95 项强类型参数、零反射、100% NativeAOT 兼容）。
+/// 显式公开主题参数注册表（97 项强类型参数、零反射、100% NativeAOT 兼容）。
 /// </summary>
 public static partial class ThemeSchemaRegistry
 {
@@ -252,8 +252,8 @@ public static partial class ThemeSchemaRegistry
 
     private static IReadOnlyList<ThemeParameterSpec> BuildCatalog()
     {
-        static ThemeParameterSpec F(string k, string g, double min, double max, double step, double def) =>
-            new(k, g, ThemeParameterKind.Float, min, max, step, def, null, null, null, null);
+        static ThemeParameterSpec F(string k, string g, double min, double max, double step, double def, params ShaderFamily[]? families) =>
+            new(k, g, ThemeParameterKind.Float, min, max, step, def, null, null, null, families is { Length: > 0 } ? families : null);
         static ThemeParameterSpec I(string k, string g, int min, int max, int step, int def) =>
             new(k, g, ThemeParameterKind.Int, min, max, step, def, null, null, null, null);
         static ThemeParameterSpec B(string k, string g, bool def) =>
@@ -265,13 +265,15 @@ public static partial class ThemeSchemaRegistry
         static ThemeParameterSpec S(string k, string g, string def) =>
             new(k, g, ThemeParameterKind.String, null, null, null, null, null, def, null, null);
 
-        // 95 项显式公开参数（按表面/光学/泛光与材质/布局/进度条/趋势/交互/15 色板/4 级字号分域）
+        // 97 项显式公开参数（按表面/光学/泛光与材质/布局/进度条/趋势/交互/15 色板/4 级字号分域）
         return
         [
-            // 1. Surface & Frame (12)
+            // 1. Surface & Frame (14)
             F("surface.opacity", "surface", 0.04, 1.0, 0.01, 0.92),
             F("surface.cornerRadius", "surface", 0, 32, 1, 16),
             F("surface.cardRadius", "surface", 0, 24, 1, 10),
+            F("surface.primaryCut", "surface", -1, 64, 1, -1, ShaderFamily.CyberHud, ShaderFamily.VaporSynth, ShaderFamily.NixieBrass),
+            F("surface.secondaryCut", "surface", -1, 64, 1, -1, ShaderFamily.CyberHud, ShaderFamily.VaporSynth, ShaderFamily.NixieBrass),
             F("surface.blurRadius", "surface", 0, 48, 0.5, 14),
             F("surface.borderWidth", "surface", 0, 4, 0.25, 1.0),
             F("surface.borderOpacity", "surface", 0, 1, 0.02, 0.35),

@@ -96,9 +96,9 @@
       "neoncat.cli.validation": {
         "type": "Project",
         "dependencies": {
-          "NeonCat.Contracts": "[0.3.0, )",
-          "NeonCat.Protocol": "[0.3.0, )",
-          "NeonCat.ThemeSchema": "[0.3.0, )"
+          "NeonCat.Contracts": "[0.4.0, )",
+          "NeonCat.Protocol": "[0.4.0, )",
+          "NeonCat.ThemeSchema": "[0.4.0, )"
         }
       },
       "neoncat.contracts": {
@@ -107,13 +107,13 @@
       "neoncat.protocol": {
         "type": "Project",
         "dependencies": {
-          "NeonCat.Contracts": "[0.3.0, )"
+          "NeonCat.Contracts": "[0.4.0, )"
         }
       },
       "neoncat.themeschema": {
         "type": "Project",
         "dependencies": {
-          "NeonCat.Contracts": "[0.3.0, )"
+          "NeonCat.Contracts": "[0.4.0, )"
         }
       }
     },

@@ -51,7 +51,9 @@ public sealed record SensorProbePolicyDto(
     string? ControllerProbeMode = null,
     IReadOnlyList<string>? ControllerExclusions = null,
     IReadOnlyDictionary<string, string>? PreferredSensors = null,
-    IReadOnlyList<string>? ActiveSubsystems = null);
+    IReadOnlyList<string>? ActiveSubsystems = null,
+    string? DiskProbeMode = null,
+    bool ExcludeUsbStorage = true);
 
 public sealed record SensorCatalogEntry(
     string HardwareId,

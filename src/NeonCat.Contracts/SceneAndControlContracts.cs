@@ -159,7 +159,9 @@ public sealed record ControlConfigPatchRequest(
     bool? GameFpsEnabled = null,
     bool? AutostartEnabled = null,
     string? Language = null,
-    string? PortableConfigJson = null);
+    string? PortableConfigJson = null,
+    string? MonitorDeviceId = null,
+    string? DockEdge = null);
 
 public sealed record ControlConfigPatchResult(
     string RequestId,
