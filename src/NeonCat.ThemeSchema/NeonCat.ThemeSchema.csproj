@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>NeonCat.ThemeSchema</PackageId>
-    <Description>Public MIT 60-parameter declarative theme schema, validator, and multi-pass overscan budget engine for NeonCat.</Description>
+    <Description>Public MIT 97-parameter declarative theme schema, validator, and multi-pass overscan budget engine for NeonCat.</Description>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
   </PropertyGroup>
   <ItemGroup>
