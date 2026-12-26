@@ -24,6 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\NeonCat.ThemeSchema\NeonCat.ThemeSchema.csproj" />
     <ProjectReference Include="..\..\src\NeonCat.Cli.Validation\NeonCat.Cli.Validation.csproj" />
+    <ProjectReference Include="..\..\src\NeonCat.Contracts\NeonCat.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\NeonCat.Protocol\NeonCat.Protocol.csproj" />
   </ItemGroup>
 
 </Project>

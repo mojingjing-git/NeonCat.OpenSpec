@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using NeonCat.Cli.Validation;
+using NeonCat.Contracts;
 using NeonCat.ThemeSchema;
 using Xunit;
 
@@ -489,6 +490,111 @@ public sealed class CliValidationTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ProceduralOverscan_AppliesToLiquidGlassAndBlurredFrostedOnly()
+    {
+        ThemeDocument glass = ThemeSchemaRegistry.CreateDefaultTemplate(ShaderFamily.LiquidGlass, "proc_glass", "Proc Glass") with
+        {
+            BackdropMode = BackdropMode.Procedural
+        };
+        (int gx, int gy) = ThemeSchemaRegistry.ComputeSafeOverscanPx(glass);
+        Assert.True(gx > 0 && gx == gy);
+
+        ThemeDocument frostedBlurred = ThemeSchemaRegistry.CreateDefaultTemplate(ShaderFamily.FrostedMinimal, "proc_frost", "Proc Frost") with
+        {
+            BackdropMode = BackdropMode.Procedural
+        };
+        frostedBlurred.Numbers["surface.blurRadius"] = 12.0;
+        (int fx, int fy) = ThemeSchemaRegistry.ComputeSafeOverscanPx(frostedBlurred);
+        Assert.True(fx > 0 && fx == fy);
+
+        ThemeDocument frostedFlat = ThemeSchemaRegistry.CreateDefaultTemplate(ShaderFamily.FrostedMinimal, "proc_flat", "Proc Flat") with
+        {
+            BackdropMode = BackdropMode.Procedural
+        };
+        frostedFlat.Numbers["surface.blurRadius"] = 0.0;
+        Assert.Equal((0, 0), ThemeSchemaRegistry.ComputeSafeOverscanPx(frostedFlat));
+
+        ThemeDocument cyber = ThemeSchemaRegistry.CreateDefaultTemplate(ShaderFamily.CyberHud, "proc_cyber", "Proc Cyber") with
+        {
+            BackdropMode = BackdropMode.Procedural
+        };
+        Assert.Equal((0, 0), ThemeSchemaRegistry.ComputeSafeOverscanPx(cyber));
+    }
+
+    [Fact]
+    public void FamilyApplicability_SingleSourceOfTruth_AndOptionalLint()
+    {
+        ThemeParameterSpec? secondaryCut = ThemeSchemaRegistry.Parameters.FirstOrDefault(p => p.Key == "surface.secondaryCut");
+        Assert.NotNull(secondaryCut);
+        Assert.Equal([ShaderFamily.CyberHud], secondaryCut!.ApplicableFamilies);
+
+        ThemeParameterSpec? pointerSpec = ThemeSchemaRegistry.Parameters.FirstOrDefault(p => p.Key == "glass.pointerSpecular");
+        Assert.NotNull(pointerSpec);
+        Assert.Equal([ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal, ShaderFamily.CyberHud, ShaderFamily.HoloChrome], pointerSpec!.ApplicableFamilies);
+
+        ThemeParameterSpec? glowSpec = ThemeSchemaRegistry.Parameters.FirstOrDefault(p => p.Key == "effects.materialGlow");
+        Assert.NotNull(glowSpec);
+        Assert.Equal(
+            [ShaderFamily.CyberHud, ShaderFamily.VaporSynth, ShaderFamily.NixieBrass, ShaderFamily.CrtTerminal,
+             ShaderFamily.Thermal, ShaderFamily.NeonSign, ShaderFamily.SegmentLcd, ShaderFamily.Glitch, ShaderFamily.HoloChrome, ShaderFamily.AutoCluster],
+            glowSpec!.ApplicableFamilies);
+
+        ThemeDocument crt = ThemeSchemaRegistry.CreateDefaultTemplate(ShaderFamily.CrtTerminal, "crt_lint", "CRT Lint");
+        ThemeValidationResult defaultValidation = ThemeSchemaRegistry.ValidateDocument(crt);
+        Assert.True(defaultValidation.IsValid);
+        Assert.Empty(defaultValidation.Issues);
+
+        IReadOnlyList<ThemeValidationIssue> lintWarnings = ThemeSchemaRegistry.LintFamilyApplicability(crt);
+        Assert.NotEmpty(lintWarnings);
+        Assert.All(lintWarnings, w =>
+        {
+            Assert.False(w.IsError);
+            Assert.Equal("INAPPLICABLE_FAMILY_PARAM", w.Code);
+        });
+
+        string crtPath = WriteThemeFile("crt_lint.json", crt);
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        Assert.Equal(0, Program.Run(["validate", "--lint-family", crtPath], stdout, stderr));
+        ThemeValidationResult? cliRes = JsonSerializer.Deserialize(stdout.ToString(), ThemeSchemaJsonContext.Default.ThemeValidationResult);
+        Assert.NotNull(cliRes);
+        Assert.True(cliRes!.IsValid);
+        Assert.NotEmpty(cliRes.Issues);
+        Assert.All(cliRes.Issues, i => Assert.False(i.IsError));
+    }
+
+    [Fact]
+    public void SemanticSceneDocument_AlertBannerEntries_IsBackwardCompatible()
+    {
+        var legacyDoc = new SemanticSceneDocument(
+            1, 100, "liquid_glass_aurora", PanelOrientation.Vertical, GaugeVisualMode.Bar,
+            true, 260, null, Array.Empty<SemanticMetricGroup>(), ["CPU High"]);
+        string legacyJson = JsonSerializer.Serialize(legacyDoc, NeonCatSceneAndControlJsonContext.Default.SemanticSceneDocument);
+        Assert.DoesNotContain("alertBannerEntries", legacyJson);
+
+        SemanticSceneDocument? roundTrippedLegacy = JsonSerializer.Deserialize(legacyJson, NeonCatSceneAndControlJsonContext.Default.SemanticSceneDocument);
+        Assert.NotNull(roundTrippedLegacy);
+        Assert.Null(roundTrippedLegacy!.AlertBannerEntries);
+
+        var structuredDoc = legacyDoc with
+        {
+            AlertBannerEntries =
+            [
+                new SemanticAlertBanner("MEM Warn", AlertSeverity.Warning, NewlyTriggered: true),
+                new SemanticAlertBanner("CPU Crit", AlertSeverity.Critical, NewlyTriggered: false)
+            ]
+        };
+        string structuredJson = JsonSerializer.Serialize(structuredDoc, NeonCatSceneAndControlJsonContext.Default.SemanticSceneDocument);
+        Assert.Contains("alertBannerEntries", structuredJson);
+
+        SemanticSceneDocument? roundTrippedStructured = JsonSerializer.Deserialize(structuredJson, NeonCatSceneAndControlJsonContext.Default.SemanticSceneDocument);
+        Assert.NotNull(roundTrippedStructured);
+        Assert.Equal(2, roundTrippedStructured!.AlertBannerEntries!.Count);
+        Assert.Equal(AlertSeverity.Warning, roundTrippedStructured.AlertBannerEntries[0].Severity);
+        Assert.True(roundTrippedStructured.AlertBannerEntries[0].NewlyTriggered);
+    }
+
     private static ThemeSchemaExport RunSchemaExport(string[] args)
     {
         using var stdout = new StringWriter();
@@ -509,5 +615,98 @@ public sealed class CliValidationTests : IDisposable
         string json = JsonSerializer.Serialize(doc, ThemeSchemaJsonContext.Default.ThemeDocument);
         File.WriteAllText(path, json, new UTF8Encoding(false));
         return path;
+    }
+
+    [Fact]
+    public void ValidateJson_RejectsUnmappedMembers_ControlChars_WhitespaceString_AndNullMeta()
+    {
+        ThemeDocument baseDoc = ThemeSchemaRegistry.CreateDefaultTemplate(ShaderFamily.LiquidGlass, "strict_meta", "Strict Meta");
+        string validJson = JsonSerializer.Serialize(baseDoc, ThemeSchemaJsonContext.Default.ThemeDocument);
+
+        string unmappedJson = validJson.TrimEnd() + "\n";
+        int lastBrace = unmappedJson.LastIndexOf('}');
+        unmappedJson = unmappedJson[..lastBrace] + ", \"unknownField\": 123\n}";
+        ThemeValidationResult resUnmapped = ThemeSchemaRegistry.ValidateJson(Encoding.UTF8.GetBytes(unmappedJson));
+        Assert.False(resUnmapped.IsValid);
+        Assert.Contains(resUnmapped.Issues, i => i.Code == "DESERIALIZE_ERROR");
+
+        string nullMetaJson = "{\"meta\":null,\"family\":\"LiquidGlass\",\"backdropMode\":\"None\",\"numbers\":{},\"flags\":{},\"strings\":{}}";
+        ThemeValidationResult resNullMeta = ThemeSchemaRegistry.ValidateJson(Encoding.UTF8.GetBytes(nullMetaJson));
+        Assert.False(resNullMeta.IsValid);
+        Assert.Contains(resNullMeta.Issues, i => i.Code == "INVALID_META_NAME");
+        Assert.Contains(resNullMeta.Issues, i => i.Code == "INVALID_META_AUTHOR");
+        Assert.Contains(resNullMeta.Issues, i => i.Code == "INVALID_META_VERSION");
+
+        ThemeDocument multilineDesc = baseDoc with
+        {
+            Meta = baseDoc.Meta with { Description = "Line 1\r\nLine 2\tOk" }
+        };
+        Assert.True(ThemeSchemaRegistry.ValidateDocument(multilineDesc).IsValid);
+
+        ThemeDocument badChars = baseDoc with
+        {
+            Meta = baseDoc.Meta with { Author = "Bad\u0007Author", Description = "Bad\0Desc" },
+            Strings = new Dictionary<string, string>(baseDoc.Strings, StringComparer.Ordinal) { ["font.family"] = "   " }
+        };
+        ThemeValidationResult resBad = ThemeSchemaRegistry.ValidateDocument(badChars);
+        Assert.False(resBad.IsValid);
+        Assert.Contains(resBad.Issues, i => i.Code == "INVALID_META_AUTHOR");
+        Assert.Contains(resBad.Issues, i => i.Code == "INVALID_META_DESCRIPTION");
+        Assert.Contains(resBad.Issues, i => i.Code == "EMPTY_STRING_VALUE");
+    }
+
+    [Fact]
+    public void CliValidation_EnforcesPreReadSizeLimit_AndDetectsZeroFalseDiffs()
+    {
+        string oversized = Path.Combine(_tempDir, "oversized.json");
+        File.WriteAllBytes(oversized, new byte[ThemeSchemaRegistry.MaxJsonBytes + 1]);
+
+        using (var stdout = new StringWriter())
+        using (var stderr = new StringWriter())
+        {
+            int rc = Program.Run(["validate", oversized], stdout, stderr);
+            Assert.Equal(1, rc);
+            ThemeValidationResult? parsed = JsonSerializer.Deserialize(stdout.ToString(), ThemeSchemaJsonContext.Default.ThemeValidationResult);
+            Assert.NotNull(parsed);
+            Assert.False(parsed!.IsValid);
+            Assert.Contains(parsed.Issues, i => i.Code == "SIZE_LIMIT");
+        }
+
+        string listDir = Path.Combine(_tempDir, "list-dir");
+        Directory.CreateDirectory(listDir);
+        WriteThemeFileIn(listDir, "ok.json", ThemeSchemaRegistry.CreateDefaultTemplate(ShaderFamily.LiquidGlass, "ok_theme", "Ok Theme"));
+        File.WriteAllBytes(Path.Combine(listDir, "too_big.json"), new byte[ThemeSchemaRegistry.MaxJsonBytes + 1]);
+
+        using (var stdout = new StringWriter())
+        using (var stderr = new StringWriter())
+        {
+            int rc = Program.Run(["list", listDir], stdout, stderr);
+            Assert.Equal(1, rc);
+            Assert.Contains("too_big.json", stdout.ToString());
+            Assert.Contains("ok_theme", stdout.ToString());
+        }
+
+        ThemeDocument aDoc = ThemeSchemaRegistry.CreateDefaultTemplate(ShaderFamily.LiquidGlass, "diff_a", "Diff A") with
+        {
+            Numbers = new Dictionary<string, double>(StringComparer.Ordinal),
+            Flags = new Dictionary<string, bool>(StringComparer.Ordinal)
+        };
+        ThemeDocument bDoc = aDoc with
+        {
+            Numbers = new Dictionary<string, double>(StringComparer.Ordinal) { ["surface.blurRadius"] = 0.0 },
+            Flags = new Dictionary<string, bool>(StringComparer.Ordinal) { ["effects.tintEnabled"] = false }
+        };
+        string pathA = WriteThemeFile("diff_a.json", aDoc);
+        string pathB = WriteThemeFile("diff_b.json", bDoc);
+
+        using (var stdout = new StringWriter())
+        using (var stderr = new StringWriter())
+        {
+            int rc = Program.Run(["diff", pathA, pathB], stdout, stderr);
+            Assert.Equal(0, rc);
+            string diffOut = stdout.ToString();
+            Assert.Contains("numbers.surface.blurRadius: <absent> -> 0", diffOut);
+            Assert.Contains("flags.effects.tintEnabled: <absent> -> False", diffOut);
+        }
     }
 }
