@@ -20,13 +20,13 @@
       "neoncat.protocol": {
         "type": "Project",
         "dependencies": {
-          "NeonCat.Contracts": "[0.6.1, )"
+          "NeonCat.Contracts": "[0.6.2, )"
         }
       },
       "neoncat.themeschema": {
         "type": "Project",
         "dependencies": {
-          "NeonCat.Contracts": "[0.6.1, )"
+          "NeonCat.Contracts": "[0.6.2, )"
         }
       }
     },

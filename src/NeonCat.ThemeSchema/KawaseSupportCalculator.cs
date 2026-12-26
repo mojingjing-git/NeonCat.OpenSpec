@@ -47,13 +47,14 @@ public static class KawaseSupportCalculator
     public static bool RequiresBackdropOverscan(ThemeDocument doc)
     {
         ArgumentNullException.ThrowIfNull(doc);
-        if (doc.BackdropMode == BackdropMode.None)
+        BackdropMode effectiveMode = ThemeSchemaRegistry.ResolveBackdropMode(doc);
+        if (effectiveMode == BackdropMode.None)
         {
             return false;
         }
 
         double blurRadius = GetNum(doc, "surface.blurRadius", 14.0);
-        if (doc.BackdropMode == BackdropMode.Procedural)
+        if (effectiveMode == BackdropMode.Procedural)
         {
             return doc.Family == ShaderFamily.LiquidGlass ||
                    (doc.Family is ShaderFamily.FrostedMinimal or ShaderFamily.FluentMica && blurRadius > 0.5);

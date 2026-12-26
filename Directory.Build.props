@@ -15,6 +15,6 @@
     <Company>NeonCat Project</Company>
     <Authors>NeonCat Contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Version>0.6.1</Version>
+    <Version>0.6.2</Version>
   </PropertyGroup>
 </Project>

@@ -19,7 +19,12 @@ public sealed record ThemeInspectSummary(
     int ExtensionCount,
     int SafeOverscanPxX,
     int SafeOverscanPxY,
-    IReadOnlyList<string> NonDefaultParams);
+    IReadOnlyList<string> NonDefaultParams)
+{
+    public int SafeOverscanDipX => SafeOverscanPxX;
+    public int SafeOverscanDipY => SafeOverscanPxY;
+    public int ReferenceDpi => 96;
+}
 
 public sealed record ThemeListEntry(
     string FileName,
@@ -236,6 +241,15 @@ public static class Program
         }
 
         ThemeDocument doc = ThemeSchemaRegistry.CreateDefaultTemplate(family, id, name);
+        foreach (ThemeParameterSpec spec in ThemeSchemaRegistry.Parameters)
+        {
+            if (!ThemeSchemaRegistry.IsParameterApplicableToFamily(spec, family))
+            {
+                doc.Numbers.Remove(spec.Key);
+                doc.Flags.Remove(spec.Key);
+                doc.Strings.Remove(spec.Key);
+            }
+        }
         if (backdropOverride.HasValue)
         {
             doc = doc with { BackdropMode = backdropOverride.Value };

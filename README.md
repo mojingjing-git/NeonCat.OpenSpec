@@ -1,6 +1,6 @@
 # NeonCat.OpenSpec
 
-`NeonCat.OpenSpec` 是 NeonCat 生态的公开契约仓库（当前版本 `0.6.1`，MIT 协议），提供三套零反射、兼容 `.NET 10 NativeAOT` 的公共契约库与独立主题校验工具。
+`NeonCat.OpenSpec` 是 NeonCat 生态的公开契约仓库（当前版本 `0.6.2`，MIT 协议），提供三套零反射、兼容 `.NET 10 NativeAOT` 的公共契约库与独立主题校验工具。
 
 ## 仓库结构
 

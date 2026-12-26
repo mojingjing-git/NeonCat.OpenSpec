@@ -183,6 +183,7 @@ public sealed class CliValidationTests : IDisposable
         Assert.Equal(BackdropMode.Live, doc.BackdropMode);
         Assert.Equal("my_cyber_live", doc.Meta.Id);
         Assert.Equal("My Cyber Live", doc.Meta.Name);
+        Assert.Empty(ThemeSchemaRegistry.LintFamilyApplicability(doc));
 
         // Verify generated theme passes strict validate command
         using var valOut = new StringWriter();
@@ -204,6 +205,15 @@ public sealed class CliValidationTests : IDisposable
         Assert.Equal(ShaderFamily.LiquidGlass, doc!.Family);
         Assert.Equal(BackdropMode.None, doc.BackdropMode);
         Assert.Equal("glass-none", doc.Meta.Id);
+        Assert.Empty(ThemeSchemaRegistry.LintFamilyApplicability(doc));
+        Assert.Equal((0, 0), ThemeSchemaRegistry.ComputeSafeOverscanDip(doc));
+        doc.Strings["surface.visualPreset"] = "nebulaAurora";
+        Assert.Equal(BackdropMode.Procedural, ThemeSchemaRegistry.ResolveBackdropMode(doc));
+        var procedural = doc with { BackdropMode = BackdropMode.Procedural };
+        Assert.True(ThemeSchemaRegistry.ComputeSafeOverscanDip(doc).OverscanX > 0);
+        Assert.Equal(ThemeSchemaRegistry.ComputeSafeOverscanDip(procedural), ThemeSchemaRegistry.ComputeSafeOverscanDip(doc));
+        Assert.Equal(KawaseSupportCalculator.ComputeSafeOverscanForSurfacePx(procedural, 2f, 640, 480),
+                     KawaseSupportCalculator.ComputeSafeOverscanForSurfacePx(doc, 2f, 640, 480));
     }
 
     [Theory]

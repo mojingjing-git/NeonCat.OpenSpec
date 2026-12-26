@@ -10,7 +10,8 @@ public static partial class ThemeSchemaRegistry
 {
     public const string CurrentSchemaVersion = "1.0.0";
     public const int MaxJsonBytes = 256 * 1024;
-    public const int MaxOverscanPxBudget = 128;
+    public const int MaxOverscanDipBudget = 128;
+    public const int MaxOverscanPxBudget = MaxOverscanDipBudget;
     public const int MaxExtensionEntries = 64;
     public const int MaxExtensionKeyLength = 64;
     public const int MaxExtensionValueLength = 256;
@@ -66,11 +67,20 @@ public static partial class ThemeSchemaRegistry
             strings);
     }
 
-    /// <summary>
-    /// 按共享递归支撑计算器计算维度无关的逻辑 DIP 安全超采样边距。
-    /// </summary>
-    public static (int OverscanX, int OverscanY) ComputeSafeOverscanPx(ThemeDocument doc) =>
+    public static BackdropMode ResolveBackdropMode(ThemeDocument doc) =>
+        doc.BackdropMode == BackdropMode.None &&
+        doc.Strings is not null && doc.Strings.TryGetValue("surface.visualPreset", out string? preset) &&
+        string.Equals(preset, "nebulaAurora", StringComparison.Ordinal)
+            ? BackdropMode.Procedural
+            : doc.BackdropMode;
+
+    /// <summary>按 96 DPI 参考坐标计算逻辑边距，物理边距由实际表面尺寸和 DPI 决定。</summary>
+    public static (int OverscanX, int OverscanY) ComputeSafeOverscanDip(ThemeDocument doc) =>
         KawaseSupportCalculator.ComputeSchemaSafeOverscanDip(doc);
+
+    /// <summary>兼容公开的 96 DPI 参考像素接口。</summary>
+    public static (int OverscanX, int OverscanY) ComputeSafeOverscanPx(ThemeDocument doc) =>
+        ComputeSafeOverscanDip(doc);
 
     public static ThemeValidationResult ValidateJson(ReadOnlySpan<byte> utf8Json)
     {
@@ -260,13 +270,13 @@ public static partial class ThemeSchemaRegistry
             }
         }
 
-        (int ox, int oy) = ComputeSafeOverscanPx(doc);
-        if (ox > MaxOverscanPxBudget || oy > MaxOverscanPxBudget)
+        (int ox, int oy) = ComputeSafeOverscanDip(doc);
+        if (ox > MaxOverscanDipBudget || oy > MaxOverscanDipBudget)
         {
             issues.Add(new ThemeValidationIssue(
                 "OVERSCAN_BUDGET_EXCEEDED",
                 "$.numbers",
-                $"Combined blur/refraction/dispersion overscan ({ox}x{oy}px) exceeds safety budget {MaxOverscanPxBudget}px.",
+                $"Combined blur/refraction/dispersion overscan ({ox}x{oy} DIP) exceeds safety budget {MaxOverscanDipBudget} DIP.",
                 true));
         }
 
