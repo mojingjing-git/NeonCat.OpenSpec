@@ -6,6 +6,7 @@
     <PublishAot>true</PublishAot>
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
     <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <AssemblyName>NeonCat.Cli.Validation</AssemblyName>
   </PropertyGroup>
   <ItemGroup>

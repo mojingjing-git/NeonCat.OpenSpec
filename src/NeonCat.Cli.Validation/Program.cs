@@ -53,43 +53,6 @@ public static class Program
     private static readonly Dictionary<string, ThemeParameterSpec> ParametersByKey =
         ThemeSchemaRegistry.Parameters.ToDictionary(p => p.Key, StringComparer.Ordinal);
 
-    private static readonly Dictionary<string, ShaderFamily[]> FamilySpecificParameters = new(StringComparer.Ordinal)
-    {
-        // LiquidGlass optical lens & adaptive contrast parameters
-        ["glass.refractionStrength"] = [ShaderFamily.LiquidGlass],
-        ["glass.dispersionStrength"] = [ShaderFamily.LiquidGlass],
-        ["glass.bevelWidth"] = [ShaderFamily.LiquidGlass],
-        ["glass.tintOpacity"] = [ShaderFamily.LiquidGlass],
-        ["glass.adaptiveContrast"] = [ShaderFamily.LiquidGlass],
-        ["glass.layout"] = [ShaderFamily.LiquidGlass],
-        ["glass.textVibrancy"] = [ShaderFamily.LiquidGlass],
-        ["glass.ior"] = [ShaderFamily.LiquidGlass],
-        ["glass.clearCenterRatio"] = [ShaderFamily.LiquidGlass],
-        ["glass.fogStrength"] = [ShaderFamily.LiquidGlass],
-        ["glass.causticStrength"] = [ShaderFamily.LiquidGlass],
-        ["glass.counterHighlight"] = [ShaderFamily.LiquidGlass],
-        ["glass.adaptiveContrastStrength"] = [ShaderFamily.LiquidGlass],
-
-        // Shared optical parameters used by subset of shader families
-        ["glass.saturationBoost"] = [ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal],
-        ["glass.squircleExponent"] = [ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal],
-        ["glass.pointerSpecular"] = [ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal, ShaderFamily.CyberHud],
-        ["glass.pointerLightStrength"] = [ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal, ShaderFamily.CyberHud],
-
-        // Material family-specific effect uniforms
-        ["effects.cathodeMesh"] = [ShaderFamily.NixieBrass],
-        ["effects.tubeSpecular"] = [ShaderFamily.NixieBrass],
-        ["effects.phosphorMask"] = [ShaderFamily.CrtTerminal],
-        ["effects.crtCurvature"] = [ShaderFamily.CrtTerminal],
-        ["effects.scanlineIntensity"] = [ShaderFamily.CrtTerminal],
-        ["effects.flickerStrength"] = [ShaderFamily.CrtTerminal, ShaderFamily.NixieBrass],
-        ["effects.metalBrush"] = [ShaderFamily.CyberHud, ShaderFamily.NixieBrass],
-        ["effects.circuitIntensity"] = [ShaderFamily.CyberHud],
-        ["effects.scannerPeriodMs"] = [ShaderFamily.CyberHud],
-        ["effects.gridIntensity"] = [ShaderFamily.VaporSynth],
-        ["effects.materialGlow"] = [ShaderFamily.CyberHud, ShaderFamily.VaporSynth, ShaderFamily.NixieBrass, ShaderFamily.CrtTerminal]
-    };
-
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -295,20 +258,99 @@ public static class Program
 
     private static int HandleValidate(string[] args, TextWriter stdout, TextWriter stderr)
     {
-        if (!TryResolveSinglePathArg(args, "--theme", out string? filePath, out string? error))
+        bool lintFamily = false;
+        string? filePath = null;
+
+        for (int i = 1; i < args.Length; i++)
         {
-            stderr.WriteLine(error ?? "Usage: NeonCat.Cli.Validation validate <theme.json>");
+            SplitOptionToken(args[i], out string flagName, out string? inlineValue);
+            if (IsFlag(flagName, "--lint-family"))
+            {
+                if (inlineValue is not null)
+                {
+                    stderr.WriteLine("Option '--lint-family' does not take a value.");
+                    return 2;
+                }
+
+                lintFamily = true;
+            }
+            else if (IsFlag(flagName, "--theme"))
+            {
+                if (!TryReadOptionValue(args, ref i, "--theme", inlineValue, out filePath, out string? error))
+                {
+                    stderr.WriteLine(error);
+                    return 2;
+                }
+            }
+            else if (args[i].StartsWith("--", StringComparison.Ordinal))
+            {
+                stderr.WriteLine($"Unknown option '{args[i]}'.");
+                return 2;
+            }
+            else if (filePath is null)
+            {
+                filePath = args[i];
+            }
+            else
+            {
+                stderr.WriteLine($"Unexpected extra argument '{args[i]}'.");
+                return 2;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            stderr.WriteLine("Usage: NeonCat.Cli.Validation validate [--lint-family] <theme.json>");
             return 2;
         }
 
         if (!File.Exists(filePath))
         {
-            stderr.WriteLine($"Theme file not found: '{filePath}'. Usage: NeonCat.Cli.Validation validate <theme.json>");
+            stderr.WriteLine($"Theme file not found: '{filePath}'. Usage: NeonCat.Cli.Validation validate [--lint-family] <theme.json>");
             return 2;
         }
 
-        byte[] bytes = File.ReadAllBytes(filePath);
+        if (!TryReadBoundedThemeBytes(filePath, out byte[] bytes, out long actualLength, out string? readError, out bool sizeViolation))
+        {
+            if (sizeViolation)
+            {
+                var sizeResult = new ThemeValidationResult(
+                    false,
+                    0,
+                    0,
+                    [new ThemeValidationIssue("SIZE_LIMIT", "$", $"Theme JSON length {actualLength} is empty or exceeds limit {ThemeSchemaRegistry.MaxJsonBytes}.", true)]);
+                stdout.WriteLine(JsonSerializer.Serialize(sizeResult, ThemeSchemaJsonContext.Default.ThemeValidationResult));
+                return 1;
+            }
+
+            stderr.WriteLine(readError ?? $"Failed to read theme file '{filePath}'.");
+            return 2;
+        }
+
         ThemeValidationResult result = ThemeSchemaRegistry.ValidateJson(bytes);
+        if (lintFamily && bytes.Length > 0 && bytes.Length <= ThemeSchemaRegistry.MaxJsonBytes)
+        {
+            try
+            {
+                ThemeDocument? doc = JsonSerializer.Deserialize(bytes, ThemeSchemaJsonContext.Default.ThemeDocument);
+                if (doc is not null)
+                {
+                    IReadOnlyList<ThemeValidationIssue> lintWarnings = ThemeSchemaRegistry.LintFamilyApplicability(doc);
+                    if (lintWarnings.Count > 0)
+                    {
+                        var combined = new List<ThemeValidationIssue>(result.Issues.Count + lintWarnings.Count);
+                        combined.AddRange(result.Issues);
+                        combined.AddRange(lintWarnings);
+                        result = result with { Issues = combined };
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Keep primary syntax/deserialization errors from ValidateJson.
+            }
+        }
+
         stdout.WriteLine(JsonSerializer.Serialize(result, ThemeSchemaJsonContext.Default.ThemeValidationResult));
         return result.IsValid ? 0 : 1;
     }
@@ -327,21 +369,9 @@ public static class Program
             return 2;
         }
 
-        byte[] bytes;
-        try
+        if (!TryReadBoundedThemeBytes(filePath, out byte[] bytes, out _, out string? readError, out _))
         {
-            var fileInfo = new FileInfo(filePath);
-            if (fileInfo.Length == 0 || fileInfo.Length > ThemeSchemaRegistry.MaxJsonBytes)
-            {
-                stderr.WriteLine($"Theme file '{filePath}' length {fileInfo.Length} is empty or exceeds max limit {ThemeSchemaRegistry.MaxJsonBytes} bytes.");
-                return 2;
-            }
-
-            bytes = File.ReadAllBytes(filePath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            stderr.WriteLine($"Failed to read theme file '{filePath}': {ex.Message}");
+            stderr.WriteLine(readError ?? $"Failed to read theme file '{filePath}'.");
             return 2;
         }
 
@@ -414,12 +444,7 @@ public static class Program
         foreach (string file in files)
         {
             string fileName = Path.GetFileName(file);
-            byte[] bytes;
-            try
-            {
-                bytes = File.ReadAllBytes(file);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            if (!TryReadBoundedThemeBytes(file, out byte[] bytes, out _, out string? readError, out _))
             {
                 entries.Add(new ThemeListEntry(
                     FileName: fileName,
@@ -429,7 +454,7 @@ public static class Program
                     BackdropMode: string.Empty,
                     IsValid: false,
                     ErrorCount: 1));
-                stderr.WriteLine($"Warning: failed to read '{fileName}': {ex.Message}");
+                stderr.WriteLine($"Warning: skipped '{fileName}': {readError}");
                 continue;
             }
 
@@ -490,12 +515,20 @@ public static class Program
             return 2;
         }
 
+        string? errB = null;
+        if (!TryReadBoundedThemeBytes(args[1], out byte[] bytesA, out _, out string? errA, out _) ||
+            !TryReadBoundedThemeBytes(args[2], out byte[] bytesB, out _, out errB, out _))
+        {
+            stderr.WriteLine(errA ?? errB ?? "Failed to read one or both theme files.");
+            return 2;
+        }
+
         ThemeDocument? a;
         ThemeDocument? b;
         try
         {
-            a = JsonSerializer.Deserialize(File.ReadAllBytes(args[1]), ThemeSchemaJsonContext.Default.ThemeDocument);
-            b = JsonSerializer.Deserialize(File.ReadAllBytes(args[2]), ThemeSchemaJsonContext.Default.ThemeDocument);
+            a = JsonSerializer.Deserialize(bytesA, ThemeSchemaJsonContext.Default.ThemeDocument);
+            b = JsonSerializer.Deserialize(bytesB, ThemeSchemaJsonContext.Default.ThemeDocument);
         }
         catch (JsonException ex)
         {
@@ -517,63 +550,95 @@ public static class Program
         Dictionary<string, double> bNums = b.Numbers ?? new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (string k in aNums.Keys.Union(bNums.Keys, StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal))
         {
-            aNums.TryGetValue(k, out double va);
-            bNums.TryGetValue(k, out double vb);
-            if (Math.Abs(va - vb) > 1e-6) { stdout.WriteLine($"numbers.{k}: {va} -> {vb}"); diffs++; }
+            bool hasA = aNums.TryGetValue(k, out double va);
+            bool hasB = bNums.TryGetValue(k, out double vb);
+            if (!hasA || !hasB)
+            {
+                stdout.WriteLine($"numbers.{k}: {(hasA ? va : "<absent>")} -> {(hasB ? vb : "<absent>")}");
+                diffs++;
+            }
+            else if (!double.IsFinite(va) || !double.IsFinite(vb) ? !va.Equals(vb) : Math.Abs(va - vb) > 1e-6)
+            {
+                stdout.WriteLine($"numbers.{k}: {va} -> {vb}");
+                diffs++;
+            }
         }
 
         Dictionary<string, bool> aFlags = a.Flags ?? new Dictionary<string, bool>(StringComparer.Ordinal);
         Dictionary<string, bool> bFlags = b.Flags ?? new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (string k in aFlags.Keys.Union(bFlags.Keys, StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal))
         {
-            aFlags.TryGetValue(k, out bool va);
-            bFlags.TryGetValue(k, out bool vb);
-            if (va != vb) { stdout.WriteLine($"flags.{k}: {va} -> {vb}"); diffs++; }
+            bool hasA = aFlags.TryGetValue(k, out bool va);
+            bool hasB = bFlags.TryGetValue(k, out bool vb);
+            if (!hasA || !hasB)
+            {
+                stdout.WriteLine($"flags.{k}: {(hasA ? va.ToString() : "<absent>")} -> {(hasB ? vb.ToString() : "<absent>")}");
+                diffs++;
+            }
+            else if (va != vb)
+            {
+                stdout.WriteLine($"flags.{k}: {va} -> {vb}");
+                diffs++;
+            }
         }
 
         Dictionary<string, string> aStrings = a.Strings ?? new Dictionary<string, string>(StringComparer.Ordinal);
         Dictionary<string, string> bStrings = b.Strings ?? new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string k in aStrings.Keys.Union(bStrings.Keys, StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal))
         {
-            aStrings.TryGetValue(k, out string? va);
-            bStrings.TryGetValue(k, out string? vb);
-            if (!string.Equals(va, vb, StringComparison.Ordinal)) { stdout.WriteLine($"strings.{k}: {va} -> {vb}"); diffs++; }
+            bool hasA = aStrings.TryGetValue(k, out string? va);
+            bool hasB = bStrings.TryGetValue(k, out string? vb);
+            if (!hasA || !hasB)
+            {
+                stdout.WriteLine($"strings.{k}: {(hasA ? va ?? "<null>" : "<absent>")} -> {(hasB ? vb ?? "<null>" : "<absent>")}");
+                diffs++;
+            }
+            else if (!string.Equals(va, vb, StringComparison.Ordinal))
+            {
+                stdout.WriteLine($"strings.{k}: {va} -> {vb}");
+                diffs++;
+            }
         }
 
         stdout.WriteLine($"Total differences: {diffs}");
         return 0;
     }
 
-    private static bool IsParameterApplicableToFamily(ThemeParameterSpec spec, ShaderFamily family)
+    private static bool TryReadBoundedThemeBytes(
+        string filePath,
+        out byte[] bytes,
+        out long actualLength,
+        out string? error,
+        out bool sizeViolation)
     {
-        if (spec.ApplicableFamilies is { Count: > 0 })
+        bytes = Array.Empty<byte>();
+        actualLength = 0;
+        error = null;
+        sizeViolation = false;
+
+        try
         {
-            for (int i = 0; i < spec.ApplicableFamilies.Count; i++)
+            var fileInfo = new FileInfo(filePath);
+            actualLength = fileInfo.Length;
+            if (actualLength <= 0 || actualLength > ThemeSchemaRegistry.MaxJsonBytes)
             {
-                if (spec.ApplicableFamilies[i] == family)
-                {
-                    return true;
-                }
+                sizeViolation = true;
+                error = $"Theme file '{filePath}' length {actualLength} is empty or exceeds max limit {ThemeSchemaRegistry.MaxJsonBytes} bytes.";
+                return false;
             }
 
-            return false;
+            bytes = File.ReadAllBytes(filePath);
+            return true;
         }
-
-        if (FamilySpecificParameters.TryGetValue(spec.Key, out ShaderFamily[]? allowed))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            for (int i = 0; i < allowed.Length; i++)
-            {
-                if (allowed[i] == family)
-                {
-                    return true;
-                }
-            }
-
+            error = $"Failed to read theme file '{filePath}': {ex.Message}";
             return false;
         }
-
-        return true;
     }
+
+    private static bool IsParameterApplicableToFamily(ThemeParameterSpec spec, ShaderFamily family) =>
+        ThemeSchemaRegistry.IsParameterApplicableToFamily(spec, family);
 
     private static List<string> ComputeNonDefaultParams(ThemeDocument doc)
     {
@@ -757,9 +822,10 @@ public static class Program
         stdout.WriteLine("NeonCat.Cli.Validation (MIT OpenSpec, Zero Renderer Dependency)");
         stdout.WriteLine("Options accept both '--flag value' and '--flag=value' syntax.");
         stdout.WriteLine("Commands:");
-        stdout.WriteLine("  schema-export [--family LiquidGlass|CyberHud|VaporSynth|NixieBrass|CrtTerminal|FrostedMinimal] [--out <file>]");
-        stdout.WriteLine("  init [--family LiquidGlass|CyberHud|VaporSynth|NixieBrass|CrtTerminal|FrostedMinimal] [--backdrop None|Procedural|Wallpaper|Live] [--id <id>] [--name <name>] [--out <file>]");
-        stdout.WriteLine("  validate <theme.json>");
+        stdout.WriteLine("  schema-export [--family <family>] [--out <file>]");
+        stdout.WriteLine("  init [--family <family>] [--backdrop None|Procedural|Wallpaper|Live] [--id <id>] [--name <name>] [--out <file>]");
+        stdout.WriteLine($"  <family>: {string.Join("|", Enum.GetNames<ShaderFamily>())}");
+        stdout.WriteLine("  validate [--lint-family] <theme.json>");
         stdout.WriteLine("  inspect <theme.json>");
         stdout.WriteLine("  list <themes-dir>");
         stdout.WriteLine("  diff <base.json> <target.json>");

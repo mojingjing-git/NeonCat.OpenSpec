@@ -11,6 +11,9 @@ public static partial class ThemeSchemaRegistry
     public const string CurrentSchemaVersion = "1.0.0";
     public const int MaxJsonBytes = 256 * 1024;
     public const int MaxOverscanPxBudget = 128;
+    public const int MaxExtensionEntries = 64;
+    public const int MaxExtensionKeyLength = 64;
+    public const int MaxExtensionValueLength = 256;
 
     private static readonly IReadOnlyList<ThemeParameterSpec> AllParameters = BuildCatalog();
     private static readonly Dictionary<string, ThemeParameterSpec> ByKey = AllParameters.ToDictionary(p => p.Key, StringComparer.Ordinal);
@@ -49,6 +52,8 @@ public static partial class ThemeSchemaRegistry
         {
             ShaderFamily.LiquidGlass => BackdropMode.Wallpaper,
             ShaderFamily.FrostedMinimal => BackdropMode.Wallpaper,
+            ShaderFamily.FluentMica => BackdropMode.Wallpaper,
+            >= ShaderFamily.Thermal => BackdropMode.None,
             _ => BackdropMode.Procedural
         };
 
@@ -62,32 +67,10 @@ public static partial class ThemeSchemaRegistry
     }
 
     /// <summary>
-    /// 按多 Pass 最大采样路径累计计算安全超采样边距：
-    /// O = ceil(max_p sum_{i in p} r_i * s_i)。
+    /// 按共享递归支撑计算器计算维度无关的逻辑 DIP 安全超采样边距。
     /// </summary>
-    public static (int OverscanX, int OverscanY) ComputeSafeOverscanPx(ThemeDocument doc)
-    {
-        if (doc.BackdropMode is BackdropMode.None or BackdropMode.Procedural)
-        {
-            return (0, 0);
-        }
-
-        double blurRadius = GetNum(doc, "surface.blurRadius", 14.0);
-        double refraction = GetNum(doc, "glass.refractionStrength", 10.0);
-        double dispersion = GetNum(doc, "glass.dispersionStrength", 2.5);
-        double noiseJitter = GetNum(doc, "surface.grainJitterPx", 1.0);
-        const double bilinearPad = 2.0;
-
-        // Dual Kawase 3 级降采样(1/2, 1/4, 1/8) + 上采样，支持域按 1.5x 有效核半径保守累计
-        double blurSupport = blurRadius > 0.5 ? blurRadius * 1.5 : 0.0;
-        double opticalSupport = doc.Family == ShaderFamily.LiquidGlass
-            ? refraction + dispersion * 1.5
-            : 0.0;
-
-        int pad = (int)Math.Ceiling(blurSupport + opticalSupport + noiseJitter + bilinearPad);
-        int clamped = Math.Clamp(pad, 4, MaxOverscanPxBudget * 2);
-        return (clamped, clamped);
-    }
+    public static (int OverscanX, int OverscanY) ComputeSafeOverscanPx(ThemeDocument doc) =>
+        KawaseSupportCalculator.ComputeSchemaSafeOverscanDip(doc);
 
     public static ThemeValidationResult ValidateJson(ReadOnlySpan<byte> utf8Json)
     {
@@ -133,14 +116,44 @@ public static partial class ThemeSchemaRegistry
     {
         var issues = existingIssues ?? new List<ThemeValidationIssue>();
 
+        if (doc.Meta is null || string.IsNullOrWhiteSpace(doc.Meta.SchemaVersion) || !SupportedSchemaVersionRegex().IsMatch(doc.Meta.SchemaVersion))
+        {
+            issues.Add(new ThemeValidationIssue("INVALID_SCHEMA_VERSION", "$.meta.schemaVersion", "SchemaVersion must be a major-1 semantic version (e.g. 1.0.0).", true));
+        }
+
         if (doc.Meta is null || string.IsNullOrWhiteSpace(doc.Meta.Id) || !SafeIdRegex().IsMatch(doc.Meta.Id))
         {
             issues.Add(new ThemeValidationIssue("INVALID_META_ID", "$.meta.id", "Theme id must match ^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$.", true));
         }
 
-        if (doc.Meta is null || string.IsNullOrWhiteSpace(doc.Meta.Name) || doc.Meta.Name.Length > 80)
+        if (doc.Meta is null || string.IsNullOrWhiteSpace(doc.Meta.Name) || doc.Meta.Name.Length > 80 || ContainsControlChar(doc.Meta.Name))
         {
-            issues.Add(new ThemeValidationIssue("INVALID_META_NAME", "$.meta.name", "Theme name is required and <= 80 chars.", true));
+            issues.Add(new ThemeValidationIssue("INVALID_META_NAME", "$.meta.name", "Theme name is required, <= 80 chars, and must not contain control characters.", true));
+        }
+
+        if (doc.Meta is null || string.IsNullOrWhiteSpace(doc.Meta.Author) || doc.Meta.Author.Length > 80 || ContainsControlChar(doc.Meta.Author))
+        {
+            issues.Add(new ThemeValidationIssue("INVALID_META_AUTHOR", "$.meta.author", "Theme author is required, <= 80 chars, and must not contain control characters.", true));
+        }
+
+        if (doc.Meta is null || string.IsNullOrWhiteSpace(doc.Meta.Version) || doc.Meta.Version.Length > 32 || ContainsControlChar(doc.Meta.Version))
+        {
+            issues.Add(new ThemeValidationIssue("INVALID_META_VERSION", "$.meta.version", "Theme version is required, <= 32 chars, and must not contain control characters.", true));
+        }
+
+        if (doc.Meta?.Description is not null && (doc.Meta.Description.Length > 512 || ContainsDisallowedDescriptionControlChar(doc.Meta.Description)))
+        {
+            issues.Add(new ThemeValidationIssue("INVALID_META_DESCRIPTION", "$.meta.description", "Theme description must be <= 512 chars and free of disallowed control characters.", true));
+        }
+
+        if (!Enum.IsDefined(doc.Family))
+        {
+            issues.Add(new ThemeValidationIssue("INVALID_SHADER_FAMILY", "$.family", $"Unsupported shader family '{doc.Family}'.", true));
+        }
+
+        if (!Enum.IsDefined(doc.BackdropMode))
+        {
+            issues.Add(new ThemeValidationIssue("INVALID_BACKDROP_MODE", "$.backdropMode", $"Unsupported backdrop mode '{doc.BackdropMode}'.", true));
         }
 
         if (doc.Numbers is not null)
@@ -156,6 +169,12 @@ public static partial class ThemeSchemaRegistry
                 if (!double.IsFinite(v))
                 {
                     issues.Add(new ThemeValidationIssue("NON_FINITE_NUMBER", $"$.numbers.{k}", "Value must be finite.", true));
+                    continue;
+                }
+
+                if (spec.Kind == ThemeParameterKind.Int && v != Math.Truncate(v))
+                {
+                    issues.Add(new ThemeValidationIssue("NON_INTEGER_PARAM", $"$.numbers.{k}", $"Integer parameter '{k}' cannot have fractional value {v}.", true));
                     continue;
                 }
 
@@ -187,6 +206,24 @@ public static partial class ThemeSchemaRegistry
                     continue;
                 }
 
+                if (v is null)
+                {
+                    issues.Add(new ThemeValidationIssue("NULL_STRING_VALUE", $"$.strings.{k}", "String parameter value cannot be null.", true));
+                    continue;
+                }
+
+                if (ContainsControlChar(v))
+                {
+                    issues.Add(new ThemeValidationIssue("INVALID_STRING_CHARS", $"$.strings.{k}", "String parameter value cannot contain control characters.", true));
+                    continue;
+                }
+
+                if (spec.Kind == ThemeParameterKind.String && string.IsNullOrWhiteSpace(v))
+                {
+                    issues.Add(new ThemeValidationIssue("EMPTY_STRING_VALUE", $"$.strings.{k}", "String parameter value cannot be empty or whitespace.", true));
+                    continue;
+                }
+
                 if (spec.Kind == ThemeParameterKind.ColorHex && !ColorHexRegex().IsMatch(v))
                 {
                     issues.Add(new ThemeValidationIssue("INVALID_COLOR", $"$.strings.{k}", $"Invalid hex color '{v}'.", true));
@@ -198,6 +235,27 @@ public static partial class ThemeSchemaRegistry
                 else if (v.Length > 128)
                 {
                     issues.Add(new ThemeValidationIssue("STRING_TOO_LONG", $"$.strings.{k}", "String parameter exceeds 128 chars.", true));
+                }
+            }
+        }
+
+        if (doc.Extensions is not null)
+        {
+            if (doc.Extensions.Count > MaxExtensionEntries)
+            {
+                issues.Add(new ThemeValidationIssue("EXTENSIONS_TOO_MANY", "$.extensions", $"Extensions count {doc.Extensions.Count} exceeds limit {MaxExtensionEntries}.", true));
+            }
+
+            foreach (var (extKey, extVal) in doc.Extensions)
+            {
+                if (string.IsNullOrWhiteSpace(extKey) || extKey.Length > MaxExtensionKeyLength || ContainsControlChar(extKey))
+                {
+                    issues.Add(new ThemeValidationIssue("INVALID_EXTENSION_KEY", "$.extensions", $"Extension key must be non-empty, <= {MaxExtensionKeyLength} chars, and free of control characters.", true));
+                }
+
+                if (extVal is null || extVal.Length > MaxExtensionValueLength || ContainsControlChar(extVal))
+                {
+                    issues.Add(new ThemeValidationIssue("INVALID_EXTENSION_VALUE", $"$.extensions.{extKey}", $"Extension value must be non-null, <= {MaxExtensionValueLength} chars, and free of control characters.", true));
                 }
             }
         }
@@ -214,6 +272,87 @@ public static partial class ThemeSchemaRegistry
 
         bool valid = !issues.Any(i => i.IsError);
         return new ThemeValidationResult(valid, ox, oy, issues);
+    }
+
+    private static bool ContainsControlChar(string value)
+    {
+        foreach (char c in value)
+        {
+            if (char.IsControl(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsDisallowedDescriptionControlChar(string value)
+    {
+        foreach (char c in value)
+        {
+            if (char.IsControl(c) && c is not ('\r' or '\n' or '\t'))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool IsParameterApplicableToFamily(ThemeParameterSpec spec, ShaderFamily family)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        if (spec.ApplicableFamilies is null || spec.ApplicableFamilies.Count == 0)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < spec.ApplicableFamilies.Count; i++)
+        {
+            if (spec.ApplicableFamilies[i] == family)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 只读诊断：返回主题 JSON 中显式写入、但不属于当前材质家族消费集合的参数提示（IsError=false）。
+    /// </summary>
+    public static IReadOnlyList<ThemeValidationIssue> LintFamilyApplicability(ThemeDocument doc)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        var warnings = new List<ThemeValidationIssue>();
+
+        void CheckKeys(IEnumerable<string>? keys, string section)
+        {
+            if (keys is null) return;
+            foreach (string key in keys)
+            {
+                if (!ByKey.TryGetValue(key, out ThemeParameterSpec? spec))
+                {
+                    continue;
+                }
+
+                if (!IsParameterApplicableToFamily(spec, doc.Family))
+                {
+                    string families = string.Join(", ", spec.ApplicableFamilies!);
+                    warnings.Add(new ThemeValidationIssue(
+                        "INAPPLICABLE_FAMILY_PARAM",
+                        $"$.{section}.{key}",
+                        $"Parameter '{key}' is not consumed by shader family '{doc.Family}' (applicable: {families}).",
+                        IsError: false));
+                }
+            }
+        }
+
+        CheckKeys(doc.Numbers?.Keys, "numbers");
+        CheckKeys(doc.Flags?.Keys, "flags");
+        CheckKeys(doc.Strings?.Keys, "strings");
+        return warnings;
     }
 
     private static void CheckDuplicateKeys(ReadOnlySpan<byte> utf8Json, List<ThemeValidationIssue> issues)
@@ -241,8 +380,8 @@ public static partial class ThemeSchemaRegistry
         }
     }
 
-    private static double GetNum(ThemeDocument doc, string key, double fallback) =>
-        doc.Numbers is not null && doc.Numbers.TryGetValue(key, out double v) && double.IsFinite(v) ? v : fallback;
+    [GeneratedRegex(@"^1\.\d+\.\d+$")]
+    private static partial Regex SupportedSchemaVersionRegex();
 
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,63}$")]
     private static partial Regex SafeIdRegex();
@@ -264,6 +403,8 @@ public static partial class ThemeSchemaRegistry
             new(k, g, ThemeParameterKind.ColorHex, null, null, null, null, null, def, null, null);
         static ThemeParameterSpec S(string k, string g, string def) =>
             new(k, g, ThemeParameterKind.String, null, null, null, null, null, def, null, null);
+        static ThemeParameterSpec ForFamilies(ThemeParameterSpec spec, params ShaderFamily[] families) =>
+            spec with { ApplicableFamilies = families };
 
         // 97 项显式公开参数（按表面/光学/泛光与材质/布局/进度条/趋势/交互/15 色板/4 级字号分域）
         return
@@ -273,8 +414,8 @@ public static partial class ThemeSchemaRegistry
             F("surface.cornerRadius", "surface", 0, 32, 1, 16),
             F("surface.cardRadius", "surface", 0, 24, 1, 10),
             F("surface.primaryCut", "surface", -1, 64, 1, -1, ShaderFamily.CyberHud, ShaderFamily.VaporSynth, ShaderFamily.NixieBrass),
-            F("surface.secondaryCut", "surface", -1, 64, 1, -1, ShaderFamily.CyberHud, ShaderFamily.VaporSynth, ShaderFamily.NixieBrass),
-            F("surface.blurRadius", "surface", 0, 48, 0.5, 14),
+            F("surface.secondaryCut", "surface", -1, 64, 1, -1, ShaderFamily.CyberHud),
+            F("surface.blurRadius", "surface", 0, 48, 0.5, 14, ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal, ShaderFamily.FluentMica),
             F("surface.borderWidth", "surface", 0, 4, 0.25, 1.0),
             F("surface.borderOpacity", "surface", 0, 1, 0.02, 0.35),
             F("surface.shadowRadius", "surface", 0, 40, 1, 16),
@@ -285,45 +426,49 @@ public static partial class ThemeSchemaRegistry
             E("surface.visualPreset", "surface", "default", "default", "nebulaAurora", "nixieBrass", "crtPhosphor", "floatingToolbar", "vaporGrid"),
 
             // 2. Optical & Glass (18)
-            F("glass.refractionStrength", "glass", 0, 28, 0.5, 10),
-            F("glass.dispersionStrength", "glass", 0, 8, 0.25, 2.0),
-            F("glass.bevelWidth", "glass", 0, 24, 0.5, 8.0),
+            F("glass.refractionStrength", "glass", 0, 28, 0.5, 10, ShaderFamily.LiquidGlass),
+            F("glass.dispersionStrength", "glass", 0, 8, 0.25, 2.0, ShaderFamily.LiquidGlass),
+            F("glass.bevelWidth", "glass", 0, 24, 0.5, 8.0, ShaderFamily.LiquidGlass),
             F("glass.specularIntensity", "glass", 0, 2, 0.05, 0.65),
-            F("glass.saturationBoost", "glass", 0.5, 2.0, 0.05, 1.15),
-            F("glass.tintOpacity", "glass", 0, 0.9, 0.02, 0.22),
-            B("glass.adaptiveContrast", "glass", true),
-            B("glass.pointerSpecular", "glass", true),
-            E("glass.layout", "glass", "panel", "panel", "floating"),
-            F("glass.textVibrancy", "glass", 0, 1.0, 0.05, 0.25),
-            F("glass.squircleExponent", "glass", 2.0, 6.0, 0.1, 4.6),
-            F("glass.ior", "glass", 1.0, 2.2, 0.02, 1.48),
-            F("glass.clearCenterRatio", "glass", 0.0, 0.95, 0.02, 0.62),
-            F("glass.fogStrength", "glass", 0.0, 1.0, 0.02, 0.18),
-            F("glass.causticStrength", "glass", 0.0, 2.0, 0.05, 0.42),
-            F("glass.counterHighlight", "glass", 0.0, 2.0, 0.05, 0.30),
-            F("glass.adaptiveContrastStrength", "glass", 0.0, 1.0, 0.05, 1.0),
-            F("glass.pointerLightStrength", "glass", 0.0, 1.5, 0.05, 0.75),
+            F("glass.saturationBoost", "glass", 0.5, 2.0, 0.05, 1.15, ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal, ShaderFamily.FluentMica),
+            F("glass.tintOpacity", "glass", 0, 0.9, 0.02, 0.22, ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal, ShaderFamily.FluentMica),
+            ForFamilies(B("glass.adaptiveContrast", "glass", true), ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal),
+            ForFamilies(B("glass.pointerSpecular", "glass", true), ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal, ShaderFamily.CyberHud, ShaderFamily.HoloChrome),
+            ForFamilies(E("glass.layout", "glass", "panel", "panel", "floating"), ShaderFamily.LiquidGlass),
+            F("glass.textVibrancy", "glass", 0, 1.0, 0.05, 0.25, ShaderFamily.LiquidGlass),
+            F("glass.squircleExponent", "glass", 2.0, 6.0, 0.1, 4.6, ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal),
+            F("glass.ior", "glass", 1.0, 2.2, 0.02, 1.48, ShaderFamily.LiquidGlass),
+            F("glass.clearCenterRatio", "glass", 0.0, 0.95, 0.02, 0.62, ShaderFamily.LiquidGlass),
+            F("glass.fogStrength", "glass", 0.0, 1.0, 0.02, 0.18, ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal),
+            F("glass.causticStrength", "glass", 0.0, 2.0, 0.05, 0.42, ShaderFamily.LiquidGlass),
+            F("glass.counterHighlight", "glass", 0.0, 2.0, 0.05, 0.30, ShaderFamily.LiquidGlass),
+            F("glass.adaptiveContrastStrength", "glass", 0.0, 1.0, 0.05, 1.0, ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal),
+            F("glass.pointerLightStrength", "glass", 0.0, 1.5, 0.05, 0.75, ShaderFamily.LiquidGlass, ShaderFamily.FrostedMinimal, ShaderFamily.CyberHud, ShaderFamily.HoloChrome),
 
             // 3. Bloom, Glow, Material & Motion (19)
             F("effects.bloomIntensity", "effects", 0, 2.0, 0.05, 0.25),
             F("effects.bloomThreshold", "effects", 0.1, 2.0, 0.05, 0.85),
             F("effects.bloomRadiusPx", "effects", 2, 32, 1, 12),
-            F("effects.scanlineIntensity", "effects", 0, 1.0, 0.02, 0.0),
-            F("effects.vignetteStrength", "effects", 0, 1.0, 0.02, 0.12),
+            F("effects.scanlineIntensity", "effects", 0, 1.0, 0.02, 0.0, ShaderFamily.CrtTerminal, ShaderFamily.Glitch, ShaderFamily.VaporSynth),
+            F("effects.vignetteStrength", "effects", 0, 1.0, 0.02, 0.12, ShaderFamily.VaporSynth, ShaderFamily.NixieBrass, ShaderFamily.CrtTerminal,
+                ShaderFamily.Thermal, ShaderFamily.NeonSign, ShaderFamily.Glitch, ShaderFamily.AutoCluster, ShaderFamily.Blueprint, ShaderFamily.InkWash, ShaderFamily.CyberHud),
             F("effects.ambientPulseSpeed", "effects", 0, 3.0, 0.05, 0.4),
             F("effects.ambientPulseDepth", "effects", 0, 1.0, 0.02, 0.15),
             I("effects.targetFps", "effects", 10, 120, 5, 30),
             B("effects.reduceMotion", "effects", false),
-            F("effects.cathodeMesh", "effects", 0, 1.0, 0.05, 0.65),
-            F("effects.phosphorMask", "effects", 0, 1.0, 0.05, 0.62),
-            F("effects.crtCurvature", "effects", 0, 0.15, 0.005, 0.032),
-            F("effects.metalBrush", "effects", 0, 1.0, 0.05, 0.35),
-            F("effects.circuitIntensity", "effects", 0, 1.0, 0.05, 0.45),
-            F("effects.gridIntensity", "effects", 0, 1.0, 0.05, 0.55),
-            F("effects.tubeSpecular", "effects", 0, 1.0, 0.05, 0.45),
-            F("effects.materialGlow", "effects", 0, 2.0, 0.05, 0.65),
-            F("effects.flickerStrength", "effects", 0, 0.5, 0.02, 0.06),
-            I("effects.scannerPeriodMs", "effects", 800, 8000, 100, 3200),
+            F("effects.cathodeMesh", "effects", 0, 1.0, 0.05, 0.65, ShaderFamily.NixieBrass),
+            F("effects.phosphorMask", "effects", 0, 1.0, 0.05, 0.62, ShaderFamily.CrtTerminal),
+            F("effects.crtCurvature", "effects", 0, 0.15, 0.005, 0.032, ShaderFamily.CrtTerminal),
+            F("effects.metalBrush", "effects", 0, 1.0, 0.05, 0.35, ShaderFamily.CyberHud, ShaderFamily.NixieBrass,
+                ShaderFamily.NeonSign, ShaderFamily.HoloChrome, ShaderFamily.AutoCluster),
+            F("effects.circuitIntensity", "effects", 0, 1.0, 0.05, 0.45, ShaderFamily.CyberHud, ShaderFamily.Glitch),
+            F("effects.gridIntensity", "effects", 0, 1.0, 0.05, 0.55, ShaderFamily.VaporSynth,
+                ShaderFamily.Thermal, ShaderFamily.SegmentLcd, ShaderFamily.EInk, ShaderFamily.AutoCluster, ShaderFamily.Blueprint, ShaderFamily.InkWash),
+            F("effects.tubeSpecular", "effects", 0, 1.0, 0.05, 0.45, ShaderFamily.NixieBrass, ShaderFamily.NeonSign, ShaderFamily.HoloChrome),
+            F("effects.materialGlow", "effects", 0, 2.0, 0.05, 0.65, ShaderFamily.CyberHud, ShaderFamily.VaporSynth, ShaderFamily.NixieBrass, ShaderFamily.CrtTerminal,
+                ShaderFamily.Thermal, ShaderFamily.NeonSign, ShaderFamily.SegmentLcd, ShaderFamily.Glitch, ShaderFamily.HoloChrome, ShaderFamily.AutoCluster),
+            F("effects.flickerStrength", "effects", 0, 0.5, 0.02, 0.06, ShaderFamily.NixieBrass, ShaderFamily.CrtTerminal, ShaderFamily.NeonSign, ShaderFamily.Glitch),
+            ForFamilies(I("effects.scannerPeriodMs", "effects", 800, 8000, 100, 3200), ShaderFamily.CyberHud),
 
             // 4. Layout & Geometry (8)
             I("layout.panelWidthDip", "layout", 120, 1200, 4, 260),

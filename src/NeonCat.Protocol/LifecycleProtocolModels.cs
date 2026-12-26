@@ -102,6 +102,75 @@ public static class SensorProtocolValidator
             }
         }
 
+        if (req.Operation == SensorPipeOperation.Subscribe)
+        {
+            if (req.MetricIds is null || req.MetricIds.Count == 0)
+            {
+                errorCode = "EMPTY_METRIC_LIST";
+                return false;
+            }
+
+            if (!TryValidateSubscribeInterval(req.RequestedIntervalMs, out errorCode))
+            {
+                return false;
+            }
+        }
+
+        errorCode = null;
+        return true;
+    }
+
+    public static bool TryValidateSubscribeInterval(int? requestedIntervalMs, out string? errorCode)
+    {
+        if (requestedIntervalMs.HasValue &&
+            (requestedIntervalMs.Value < SensorProtocolConstants.MinSubscribeIntervalMs ||
+             requestedIntervalMs.Value > SensorProtocolConstants.MaxSubscribeIntervalMs))
+        {
+            errorCode = "INVALID_SUBSCRIBE_INTERVAL";
+            return false;
+        }
+
+        errorCode = null;
+        return true;
+    }
+
+    public static bool TryValidateNetworkExclusionConfig(NetworkExclusionConfigDto? config, out string? errorCode)
+    {
+        if (config is null)
+        {
+            errorCode = "MISSING_NETWORK_EXCLUSION_CONFIG";
+            return false;
+        }
+
+        if (config.Rules is { Count: > 512 })
+        {
+            errorCode = "NETWORK_EXCLUSION_RULE_QUOTA_EXCEEDED";
+            return false;
+        }
+
+        if (config.TargetInterfaceIndex is < 0)
+        {
+            errorCode = "INVALID_TARGET_INTERFACE_INDEX";
+            return false;
+        }
+
+        bool hasRules = config.Rules is { Count: > 0 };
+        bool hasToken = !string.IsNullOrWhiteSpace(config.ReuseRuleToken);
+
+        if (config.Enabled)
+        {
+            if (hasRules == hasToken)
+            {
+                errorCode = "INVALID_NETWORK_EXCLUSION_CONFIG";
+                return false;
+            }
+        }
+        else if (hasToken)
+        {
+            errorCode = "INVALID_NETWORK_EXCLUSION_CONFIG";
+            return false;
+        }
+
         errorCode = null;
         return true;
     }
@@ -138,6 +207,18 @@ public static class SensorProtocolValidator
                 !LifecycleProtocolConstants.AllowedReasonCodes.Contains(req.ShutdownPayload.ReasonCode))
             {
                 errorCode = "INVALID_SHUTDOWN_REASON";
+                return false;
+            }
+
+            if (req.ShutdownPayload.GraceTimeoutMs is < 1 or > 60_000)
+            {
+                errorCode = "INVALID_SHUTDOWN_TIMEOUT";
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(req.ShutdownPayload.RequestId) || req.ShutdownPayload.RequestId.Length > 64)
+            {
+                errorCode = "INVALID_SHUTDOWN_REQUEST_ID";
                 return false;
             }
         }

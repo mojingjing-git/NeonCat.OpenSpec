@@ -92,6 +92,11 @@ public sealed record SemanticMetricGroup(
     bool ShowHeader,
     IReadOnlyList<SemanticMetricRow> Rows);
 
+public sealed record SemanticAlertBanner(
+    string Message,
+    AlertSeverity Severity,
+    bool NewlyTriggered = false);
+
 public sealed record SemanticSceneDocument(
     long SceneVersion,
     long MonotonicTimestampMs,
@@ -102,7 +107,11 @@ public sealed record SemanticSceneDocument(
     int TargetPanelWidthDip,
     string? HoveredCardId,
     IReadOnlyList<SemanticMetricGroup> Groups,
-    IReadOnlyList<string> ActiveAlertBanners);
+    IReadOnlyList<string> ActiveAlertBanners)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SemanticAlertBanner>? AlertBannerEntries { get; init; }
+}
 
 public sealed record TaskbarMetricSlot(
     string MetricId,
@@ -212,7 +221,8 @@ public sealed record WebMonitorPublicSnapshot(
     string? HostIp = null,
     long? UptimeSeconds = null,
     string? Language = null,
-    IReadOnlyList<WebMonitorGroupSnapshot>? Groups = null);
+    IReadOnlyList<WebMonitorGroupSnapshot>? Groups = null,
+    string? AccentSecondaryHex = null);
 
 public sealed record WebRemoteActionRequest(
     string RequestId,
@@ -229,6 +239,7 @@ public sealed record WebRemoteActionResult(
     WriteIndented = false,
     UseStringEnumConverter = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
+[JsonSerializable(typeof(SemanticAlertBanner))]
 [JsonSerializable(typeof(SemanticSceneDocument))]
 [JsonSerializable(typeof(TaskbarSceneDocument))]
 [JsonSerializable(typeof(ControlConfigSnapshot))]

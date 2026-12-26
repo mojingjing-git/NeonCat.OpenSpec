@@ -29,6 +29,12 @@ public static class SensorProtocolConstants
 
     /// <summary>单次订阅允许的最大指标数量。</summary>
     public const int MaxSubscribedMetrics = 256;
+
+    /// <summary>订阅轮询间隔合法下限（毫秒）。</summary>
+    public const int MinSubscribeIntervalMs = 250;
+
+    /// <summary>订阅轮询间隔合法上限（毫秒）。</summary>
+    public const int MaxSubscribeIntervalMs = 10_000;
 }
 
 /// <summary>
@@ -77,7 +83,8 @@ public sealed record SensorCatalogPage(
 public sealed record NetworkExclusionConfigDto(
     bool Enabled,
     IReadOnlyList<string>? Rules = null,
-    int? TargetInterfaceIndex = null);
+    int? TargetInterfaceIndex = null,
+    string? ReuseRuleToken = null);
 
 public sealed record NetworkExclusionStatusDto(
     string State,
@@ -86,7 +93,8 @@ public sealed record NetworkExclusionStatusDto(
     long ExcludedTxBytesDelta,
     long EventsProcessed,
     long EventsLost,
-    int ActiveRuleCount);
+    int ActiveRuleCount,
+    string? ActiveRuleToken = null);
 
 public sealed record SensorPipeRequest(
     int ProtocolMajor,
@@ -134,7 +142,8 @@ public sealed record SensorPipeResponse(
     SensorHostDiagnosticSummary? Diagnostics = null,
     SensorCatalogPage? CatalogPage = null,
     bool? RescanAccepted = null,
-    NetworkExclusionStatusDto? NetworkExclusionStatus = null);
+    NetworkExclusionStatusDto? NetworkExclusionStatus = null,
+    bool SupportsNetworkExclusionToken = false);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

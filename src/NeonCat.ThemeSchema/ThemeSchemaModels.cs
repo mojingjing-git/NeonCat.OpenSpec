@@ -9,7 +9,18 @@ public enum ShaderFamily
     VaporSynth = 2,
     NixieBrass = 3,
     CrtTerminal = 4,
-    FrostedMinimal = 5
+    FrostedMinimal = 5,
+    Thermal = 6,
+    NeonSign = 7,
+    SegmentLcd = 8,
+    EInk = 9,
+    FluentMica = 10,
+    Glitch = 11,
+    HoloChrome = 12,
+    AutoCluster = 13,
+    Blueprint = 14,
+    InkWash = 15,
+    Neumorphic = 16
 }
 
 public enum BackdropMode
@@ -82,7 +93,8 @@ public sealed record ThemeSchemaExport(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     WriteIndented = true,
     UseStringEnumConverter = true,
-    MaxDepth = 10)]
+    MaxDepth = 10,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(ThemeParameterSpec))]
 [JsonSerializable(typeof(ThemeMetadata))]
 [JsonSerializable(typeof(ThemeDocument))]
