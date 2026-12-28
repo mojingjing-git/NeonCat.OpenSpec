@@ -257,4 +257,85 @@ public sealed class KawaseAndProtocolContractTests
         Assert.Equal(0f, infBudget.EffectiveOpticalBudgetPx);
         Assert.True(infBudget.SkipPass5);
     }
+
+    [Fact]
+    public void SceneContracts_CustomColorHex_DefaultsNullAndRoundTripsCleanly()
+    {
+        var defaultRow = new SemanticMetricRow(
+            MetricId: "cpu.total",
+            DeviceId: "cpu0",
+            DisplayLabel: "CPU Load",
+            ShortLabel: "CPU",
+            FallbackLabel: "CPU",
+            LabelVisibility: LabelVisibilityMode.Auto,
+            FormattedValue: "42",
+            Unit: "%",
+            NormalizedRatio: 0.42,
+            Severity: AlertSeverity.Normal,
+            Quality: SampleQuality.Good,
+            SparklineSamples: null,
+            Trend90sSamples: null,
+            IsExpandedTrend: false);
+        Assert.Null(defaultRow.CustomColorHex);
+
+        var coloredRow = defaultRow with { CustomColorHex = "#38BDF8" };
+        var coloredSlot = new TaskbarMetricSlot(
+            MetricId: "gpu.core",
+            DisplayLabel: "GPU",
+            ShortLabel: "GPU",
+            FallbackLabel: "GPU",
+            LabelVisibility: LabelVisibilityMode.Auto,
+            FormattedValue: "55",
+            NormalizedRatio: 0.55,
+            Severity: AlertSeverity.Normal,
+            MiniSparkline: null,
+            CustomColorHex: "#F59E0B");
+
+        var defaultSlot = new TaskbarMetricSlot(
+            MetricId: "mem.used",
+            DisplayLabel: "RAM",
+            ShortLabel: "RAM",
+            FallbackLabel: "RAM",
+            LabelVisibility: LabelVisibilityMode.Auto,
+            FormattedValue: "60",
+            NormalizedRatio: 0.60,
+            Severity: AlertSeverity.Normal,
+            MiniSparkline: null);
+        Assert.Null(defaultSlot.CustomColorHex);
+
+        var scene = new SemanticSceneDocument(
+            SceneVersion: 1,
+            MonotonicTimestampMs: 100,
+            ThemeId: "liquid_glass_aurora",
+            Orientation: PanelOrientation.Vertical,
+            GaugeMode: GaugeVisualMode.Bar,
+            EnableBentoWhenWide: true,
+            TargetPanelWidthDip: 320,
+            HoveredCardId: null,
+            Groups: [new SemanticMetricGroup("cpu", "CPU", true, [defaultRow, coloredRow])],
+            ActiveAlertBanners: []);
+
+        var taskbarScene = new TaskbarSceneDocument(
+            SceneVersion: 1,
+            MonotonicTimestampMs: 100,
+            Style: TaskbarVisualStyle.Clean,
+            DarkSystemTheme: true,
+            Slots: [defaultSlot, coloredSlot]);
+
+        string sceneJson = JsonSerializer.Serialize(scene, NeonCatSceneAndControlJsonContext.Default.SemanticSceneDocument);
+        SemanticSceneDocument? roundTrippedScene = JsonSerializer.Deserialize(
+            sceneJson,
+            NeonCatSceneAndControlJsonContext.Default.SemanticSceneDocument);
+        Assert.NotNull(roundTrippedScene);
+        Assert.Null(roundTrippedScene!.Groups[0].Rows[0].CustomColorHex);
+        Assert.Equal("#38BDF8", roundTrippedScene.Groups[0].Rows[1].CustomColorHex);
+
+        string taskbarJson = JsonSerializer.Serialize(taskbarScene, NeonCatSceneAndControlJsonContext.Default.TaskbarSceneDocument);
+        TaskbarSceneDocument? roundTrippedTaskbar = JsonSerializer.Deserialize(
+            taskbarJson,
+            NeonCatSceneAndControlJsonContext.Default.TaskbarSceneDocument);
+        Assert.NotNull(roundTrippedTaskbar);
+        Assert.Null(roundTrippedTaskbar!.Slots[0].CustomColorHex);
+        Assert.Equal("#F59E0B", roundTrippedTaskbar.Slots[1].CustomColorHex);
+    }
 }

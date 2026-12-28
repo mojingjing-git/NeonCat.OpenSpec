@@ -14,7 +14,10 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Company>NeonCat Project</Company>
     <Authors>NeonCat Contributors</Authors>
+    <Copyright>Copyright (c) 2026 NeonCat Project</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Version>0.6.3</Version>
+    <ContinuousIntegrationBuild Condition="'$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <Version>0.6.4</Version>
   </PropertyGroup>
 </Project>
