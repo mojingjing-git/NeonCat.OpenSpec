@@ -9,3 +9,10 @@ artifacts/
 TestResults/
 *.log
 probe-report*.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.snk
+.env
+.env.*

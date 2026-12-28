@@ -84,7 +84,8 @@ public sealed record SemanticMetricRow(
     string? ColorStateOverride = null,
     string? Row60sStats = null,
     string? DeviceScopedKey = null,
-    string? QualityTag = null);
+    string? QualityTag = null,
+    string? CustomColorHex = null);
 
 public sealed record SemanticMetricGroup(
     string GroupId,
@@ -124,7 +125,8 @@ public sealed record TaskbarMetricSlot(
     AlertSeverity Severity,
     IReadOnlyList<float>? MiniSparkline,
     string? Unit = null,
-    string? DeviceId = null);
+    string? DeviceId = null,
+    string? CustomColorHex = null);
 
 public sealed record TaskbarSceneDocument(
     long SceneVersion,
